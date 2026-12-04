@@ -6,7 +6,7 @@ process.env.AWS_REGION = "eu-central-1";
 
 import { randomUUID } from "node:crypto";
 import { MockAgent } from "undici";
-import { MiniSQSClient, type SendMessage } from "../src";
+import { MiniSQSClient, type SendMessage } from "../src/index.ts";
 
 const queueARN = "arn:aws:sqs:eu-central-1:000000000000:test";
 

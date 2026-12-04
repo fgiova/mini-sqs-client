@@ -1,6 +1,6 @@
 import { ok, strictEqual } from "node:assert";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import type { SQSClientLike } from "./index";
+import type { SQSClientLike } from "./index.ts";
 import type {
 	Message,
 	MessageAttributeValue,
@@ -10,7 +10,7 @@ import type {
 	SendMessageBatchItem,
 	SendMessageBatchResult,
 	SendMessageResult,
-} from "./schemas";
+} from "./schemas.ts";
 
 // ponytail: no per-message DelaySeconds on FIFO, DLQ/redrive, retention,
 // region check on the ARN, MD5OfMessageAttributes, reset() (use a new instance).

@@ -36,17 +36,18 @@
 		"dist"
 	],
 	"scripts": {
+		"prepare": "tap build",
 		"clean": "rimraf dist",
 		"preBuild": "npm run clean",
 		"build": "esmBuilder",
 		"lint": "biome ci ./src ./test",
 		"fix": "biome check --write ./src ./test",
+		"typecheck": "tsc --noEmit -p tsconfig.test.json",
 		"test": "tap --timeout=120",
 		"test:esm": "npm run build && TEST_LOCAL=true tap test-esm/",
 		"test:debug": "tap --only --timeout=0",
 		"test:local": "TEST_LOCAL=true tap --timeout=120",
 		"test:local:debug": "TEST_LOCAL=true tap --only --timeout=0",
-		"simpletest": "ts-node simpletest.ts",
 		"test:coverage": "tap --timeout=120 --coverage-report=lcovonly --coverage-report=text"
 	},
 	"repository": {
@@ -68,32 +69,40 @@
 	},
 	"tap": {
 		"show-full-coverage": true,
-		"before": "./test/scripts/executors/before.js",
-		"after": "./test/scripts/executors/teardown.js",
+		"files": [
+			"test/*.ts"
+		],
+		"plugin": [
+			"!@tapjs/typescript"
+		],
+		"node-arg": [
+			"--disable-warning=MODULE_TYPELESS_PACKAGE_JSON"
+		],
+		"before": "./test/scripts/executors/before.ts",
+		"after": "./test/scripts/executors/teardown.ts",
 		"exclude": [
 			"test/helpers/**/*",
 			"test/scripts/**/*"
 		]
 	},
 	"dependencies": {
-		"@fgiova/aws-signature": "^5.0.0",
+		"@fgiova/aws-signature": "^5.0.2",
 		"undici": "^7.30.1"
 	},
 	"devDependencies": {
 		"@aws-sdk/client-sqs": "^3.1184.0",
 		"@biomejs/biome": "2.2.2",
-		"@fgiova/cjs-esm-ts-builder": "^1.2.0",
+		"@fgiova/cjs-esm-ts-builder": "^2.0.1",
 		"@semantic-release/changelog": "^6.0.3",
 		"@semantic-release/git": "^10.0.1",
 		"@semantic-release/npm": "^13.1.4",
-		"@tsconfig/node22": "^22.0.5",
+		"@tsconfig/node22": "^22.0.7",
 		"@types/node": "^22.19.11",
 		"conventional-changelog-conventionalcommits": "^9.1.0",
 		"dotenv": "^16.6.1",
 		"semantic-release": "^25.0.3",
-		"tap": "^21.1.0",
+		"tap": "^21.8.1",
 		"testcontainers": "^10.28.0",
-		"ts-node": "^10.9.2",
-		"typescript": "^5.8.2"
+		"typescript": "^7.0.2"
 	}
 }

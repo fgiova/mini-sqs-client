@@ -1,9 +1,10 @@
-const { GenericContainer, Wait } = require("testcontainers");
+import { GenericContainer, Wait } from "testcontainers";
 
 const startLocalStack = async () => {
 	const localStack = await new GenericContainer("localstack/localstack:4")
 		.withLabels({
-			"org.testcontainers.reaper-session-id": process.env.REAPER_SESSION_ID,
+			"org.testcontainers.reaper-session-id":
+				process.env.REAPER_SESSION_ID ?? "", // This is mandatory for the reaper to clean up the container
 		})
 		.withExposedPorts(4566)
 		.withEnvironment({
@@ -27,6 +28,4 @@ const startLocalStack = async () => {
 	};
 };
 
-module.exports = {
-	startLocalStack,
-};
+export { startLocalStack };

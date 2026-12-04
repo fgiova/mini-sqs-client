@@ -20,7 +20,7 @@ import type {
 	SendMessageBatchResult,
 	SendMessageResult,
 	SQSTarget,
-} from "./schemas";
+} from "./schemas.ts";
 
 const encodeBinaryAttributes = <
 	T extends Pick<SendMessage, "MessageAttributes">,
@@ -511,4 +511,4 @@ export class MiniSQSClient implements SQSClientLike {
 	}
 }
 
-export type * from "./schemas";
+export type * from "./schemas.ts";

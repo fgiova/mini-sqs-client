@@ -14,7 +14,7 @@ import {
 	type SendMessageBatchResult,
 	type SendMessageBatchResultEntry,
 	type SendMessageResult,
-} from "../src";
+} from "../src/index.ts";
 
 const queueARN = "arn:aws:sqs:eu-central-1:000000000000:test";
 
@@ -703,7 +703,6 @@ test("MiniSQSClient", { only: true }, async (t) => {
 		async (t) => {
 			const { client } = t.context;
 			await t.rejects(
-				// @ts-expect-error string handles require visibilityTimeout
 				client.changeMessageVisibilityBatch(queueARN, [randomUUID()]),
 				new Error(
 					"visibilityTimeout must be provided when receiptHandles is an array of strings",
