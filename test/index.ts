@@ -438,6 +438,50 @@ test("MiniSQSClient", { only: true }, async (t) => {
 			Messages: messagesData,
 		});
 	});
+	await t.test("receiveMessage aborted during request", async (t) => {
+		const { mockPool, client } = t.context;
+		mockPool
+			.intercept({ path: "/000000000000/test/", method: "POST" })
+			.reply(200, { Messages: [] })
+			.delay(5000);
+		const controller = new AbortController();
+		setTimeout(() => controller.abort(), 50);
+		const start = Date.now();
+		const result = await client.receiveMessage(
+			queueARN,
+			{ WaitTimeSeconds: 1 },
+			{ signal: controller.signal },
+		);
+		t.same(result, {});
+		t.ok(Date.now() - start < 3000);
+	});
+
+	await t.test("receiveMessage with already aborted signal", async (t) => {
+		const { client } = t.context;
+		const result = await client.receiveMessage(
+			queueARN,
+			{ WaitTimeSeconds: 1 },
+			{ signal: AbortSignal.abort() },
+		);
+		t.same(result, {});
+	});
+
+	await t.test("receiveMessage non-abort error propagates", async (t) => {
+		const { mockPool, client } = t.context;
+		mockPool
+			.intercept({ path: "/000000000000/test/", method: "POST" })
+			.replyWithError(new Error("boom"));
+		const controller = new AbortController();
+		await t.rejects(
+			client.receiveMessage(
+				queueARN,
+				{ WaitTimeSeconds: 1 },
+				{ signal: controller.signal },
+			),
+			{ message: "boom" },
+		);
+	});
+
 	await t.test("receiveMessage cap waitTime", async (t) => {
 		const { mockPool, client } = t.context;
 		const messagesData = [

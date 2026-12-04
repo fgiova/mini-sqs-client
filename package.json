@@ -13,6 +13,23 @@
 				"types": "./dist/cjs/index.d.ts",
 				"default": "./dist/cjs/index.js"
 			}
+		},
+		"./testing": {
+			"import": {
+				"types": "./dist/esm/testing.d.mts",
+				"default": "./dist/esm/testing.mjs"
+			},
+			"require": {
+				"types": "./dist/cjs/testing.d.ts",
+				"default": "./dist/cjs/testing.js"
+			}
+		}
+	},
+	"typesVersions": {
+		"*": {
+			"testing": [
+				"./dist/cjs/testing.d.ts"
+			]
 		}
 	},
 	"files": [
@@ -25,6 +42,7 @@
 		"lint": "biome ci ./src ./test",
 		"fix": "biome check --write ./src ./test",
 		"test": "tap",
+		"test:contract": "LOCALSTACK_ENDPOINT=${LOCALSTACK_ENDPOINT:-http://localhost:4566} tap --disable-coverage --timeout=120 test/contract.ts",
 		"test:esm": "npm run build && tap test-esm/",
 		"test:debug": "tap --only --timeout=0",
 		"simpletest": "ts-node simpletest.ts",
