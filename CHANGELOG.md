@@ -1,3 +1,10 @@
+## [5.3.1](https://github.com/fgiova/mini-sqs-client/compare/5.3.0...5.3.1) (2026-12-04)
+
+
+### Bug Fixes
+
+* accept stale receipt handles in FakeSQSClient ([aa58975](https://github.com/fgiova/mini-sqs-client/commit/aa58975de6f2feb7bc9e906b00ee3fb93c8c9b65))
+
 # [5.3.0](https://github.com/fgiova/mini-sqs-client/compare/5.2.0...5.3.0) (2026-12-04)
 
 
