@@ -185,6 +185,7 @@ The constructor accepts `{ visibilityTimeout?: number }` (default 30 seconds).
 | `MessageAttributes` | Returned only when requested; `BinaryValue` stays a `Uint8Array`; the body is never parsed |
 | `DelaySeconds` | Per-message delay on standard queues |
 | Batches | `sendMessageBatch` returns `Successful` / `Failed` |
+| Receipt handles | Any handle issued for a message works, not only the latest, as in SQS. A handle never issued rejects with `ReceiptHandleIsInvalid` (`deleteMessage`, `changeMessageVisibility`). Deleting an already deleted message resolves; changing its visibility rejects with `InvalidParameterValue`. Batch calls ignore invalid handles, like the real client |
 
 FIFO queues (ARN ending in `.fifo`):
 - `MessageGroupId` is required, otherwise `MissingParameter` (a `Failed` entry in batches).

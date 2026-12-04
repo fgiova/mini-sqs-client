@@ -591,6 +591,74 @@ test("FakeSQSClient", async (t) => {
 			await c.destroy();
 		});
 
+		await t.test("stale receipt handles", async (t) => {
+			const receiveTwice = async (client: FakeSQSClient) => {
+				await client.sendMessage(arn, { MessageBody: "a" });
+
+				const first = await rx(client, arn, { VisibilityTimeout: 0.05 });
+
+				await sleep(80);
+
+				const second = await rx(client, arn, { VisibilityTimeout: 30 });
+
+				return {
+					stale: first.Messages?.[0].ReceiptHandle ?? "",
+					current: second.Messages?.[0].ReceiptHandle ?? "",
+				};
+			};
+
+			await t.test("deleteMessage deletes the message", async (t) => {
+				const client = new FakeSQSClient();
+				const { stale, current } = await receiveTwice(client);
+
+				t.not(stale, current);
+				t.equal(await client.deleteMessage(arn, stale), true);
+				t.equal(client.messages(arn).length, 0);
+				client.assertDeleted(arn, 1);
+
+				await client.destroy();
+			});
+
+			await t.test("deleteMessageBatch deletes the message", async (t) => {
+				const client = new FakeSQSClient();
+				const { stale } = await receiveTwice(client);
+
+				t.equal(await client.deleteMessageBatch(arn, [stale]), true);
+				t.equal(client.messages(arn).length, 0);
+
+				await client.destroy();
+			});
+
+			await t.test("changeMessageVisibility applies", async (t) => {
+				const client = new FakeSQSClient();
+				const { stale } = await receiveTwice(client);
+
+				t.equal(await client.changeMessageVisibility(arn, stale, 0), true);
+				t.equal((await rxNow(client, arn)).Messages?.length, 1);
+
+				await client.destroy();
+			});
+
+			await t.test("handle of a deleted message", async (t) => {
+				const client = new FakeSQSClient();
+				const { current } = await receiveTwice(client);
+
+				await client.deleteMessage(arn, current);
+
+				t.equal(await client.deleteMessage(arn, current), true);
+				await t.rejects(client.changeMessageVisibility(arn, current, 0), {
+					message: "InvalidParameterValue",
+				});
+				t.equal(
+					await client.changeMessageVisibilityBatch(arn, [current], 0),
+					true,
+				);
+				client.assertDeleted(arn, 1);
+
+				await client.destroy();
+			});
+		});
+
 		await t.test("deleteMessageBatch mixed valid/invalid", async (t) => {
 			const c = new FakeSQSClient();
 			await c.sendMessage(arn, { MessageBody: "a" });

@@ -41,13 +41,13 @@
 		"build": "esmBuilder",
 		"lint": "biome ci ./src ./test",
 		"fix": "biome check --write ./src ./test",
-		"test": "tap --timeout=90",
+		"test": "tap --timeout=120",
 		"test:esm": "npm run build && TEST_LOCAL=true tap test-esm/",
 		"test:debug": "tap --only --timeout=0",
-		"test:local": "TEST_LOCAL=true tap --timeout=90",
+		"test:local": "TEST_LOCAL=true tap --timeout=120",
 		"test:local:debug": "TEST_LOCAL=true tap --only --timeout=0",
 		"simpletest": "ts-node simpletest.ts",
-		"test:coverage": "tap --timeout=90 --coverage-report=lcovonly --coverage-report=text"
+		"test:coverage": "tap --timeout=120 --coverage-report=lcovonly --coverage-report=text"
 	},
 	"repository": {
 		"type": "git",

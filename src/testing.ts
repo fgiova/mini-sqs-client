@@ -39,6 +39,8 @@ interface Queue {
 	deleted: number;
 	seq: number;
 	dedup: Map<string, { at: number; MessageId: string; SequenceNumber: string }>;
+	// every receipt handle ever issued: SQS accepts stale handles, not unknown ones
+	handles: Map<string, StoredMessage>;
 	// called on every queue change: send, delete, visibility change
 	watchers: Set<() => void>;
 }
@@ -72,6 +74,7 @@ export class FakeSQSClient implements SQSClientLike {
 			deleted: 0,
 			seq: 0,
 			dedup: new Map(),
+			handles: new Map(),
 			watchers: new Set(),
 		};
 
@@ -248,6 +251,7 @@ export class FakeSQSClient implements SQSClientLike {
 			rawMessage.receiveCount++;
 			rawMessage.firstReceiveTimestamp ??= now;
 			rawMessage.receiptHandle = randomBytes(96).toString("base64");
+			queue.handles.set(rawMessage.receiptHandle, rawMessage);
 			rawMessage.visibleAt =
 				now + (req.VisibilityTimeout ?? this.visibilityTimeout) * 1000;
 
@@ -379,23 +383,35 @@ export class FakeSQSClient implements SQSClientLike {
 		});
 	}
 
+	/** The message a handle was issued for, if it is still in the queue. */
 	private find(queue: Queue, receiptHandle: string) {
-		return queue.msgs.find(
-			(message) => message.receiptHandle === receiptHandle,
-		);
+		const message = queue.handles.get(receiptHandle);
+
+		if (!message || !queue.msgs.includes(message)) {
+			return undefined;
+		}
+
+		return message;
+	}
+
+	private assertIssued(queue: Queue, receiptHandle: string) {
+		if (!queue.handles.has(receiptHandle)) {
+			throw new Error("ReceiptHandleIsInvalid");
+		}
 	}
 
 	async deleteMessage(arn: string, receiptHandle: string) {
 		this.enter("deleteMessage");
 
 		const queue = this.queue(arn);
+
+		this.assertIssued(queue, receiptHandle);
+
 		const message = this.find(queue, receiptHandle);
 
-		if (!message) {
-			throw new Error("ReceiptHandleIsInvalid");
+		if (message) {
+			this.remove(queue, message);
 		}
-
-		this.remove(queue, message);
 
 		return true;
 	}
@@ -424,13 +440,11 @@ export class FakeSQSClient implements SQSClientLike {
 		const message = this.find(queue, receiptHandle);
 
 		if (!message) {
-			return false;
+			return;
 		}
 
 		message.visibleAt = Date.now() + seconds * 1000;
 		this.notify(queue);
-
-		return true;
 	}
 
 	async changeMessageVisibility(
@@ -442,9 +456,13 @@ export class FakeSQSClient implements SQSClientLike {
 
 		const queue = this.queue(arn);
 
-		if (!this.setVisibility(queue, receiptHandle, visibilityTimeout)) {
-			throw new Error("ReceiptHandleIsInvalid");
+		this.assertIssued(queue, receiptHandle);
+
+		if (!this.find(queue, receiptHandle)) {
+			throw new Error("InvalidParameterValue");
 		}
+
+		this.setVisibility(queue, receiptHandle, visibilityTimeout);
 
 		return true;
 	}
