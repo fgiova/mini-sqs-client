@@ -479,19 +479,32 @@ test("FakeSQSClient", async (t) => {
 			await c.destroy();
 		});
 
-		await t.test("in-flight group blocked; unblocked on delete", async (t) => {
-			const c = new FakeSQSClient();
-			await c.sendMessage(fifo, { MessageBody: "g1-a", MessageGroupId: "g1" });
-			await c.sendMessage(fifo, { MessageBody: "g1-b", MessageGroupId: "g1" });
-			await c.sendMessage(fifo, { MessageBody: "g2-a", MessageGroupId: "g2" });
-			const first = await rx(c, fifo, { MaxNumberOfMessages: 10 });
-			// one per group in a single receive? no: same group is delivered in order
+		await t.test("same group delivered in order in one receive", async (t) => {
+			const client = new FakeSQSClient();
+			await client.sendMessage(fifo, {
+				MessageBody: "g1-a",
+				MessageGroupId: "g1",
+			});
+			await client.sendMessage(fifo, {
+				MessageBody: "g1-b",
+				MessageGroupId: "g1",
+			});
+			await client.sendMessage(fifo, {
+				MessageBody: "g2-a",
+				MessageGroupId: "g2",
+			});
+
+			const received = await rx(client, fifo, { MaxNumberOfMessages: 10 });
+
 			t.same(
-				first.Messages?.map((m) => m.Body),
+				received.Messages?.map((message) => message.Body),
 				["g1-a", "g1-b", "g2-a"],
 			);
-			await c.destroy();
 
+			await client.destroy();
+		});
+
+		await t.test("in-flight group blocked; unblocked on delete", async (t) => {
 			const c2 = new FakeSQSClient();
 			await c2.sendMessage(fifo, { MessageBody: "g1-a", MessageGroupId: "g1" });
 			await c2.sendMessage(fifo, { MessageBody: "g1-b", MessageGroupId: "g1" });
@@ -730,6 +743,108 @@ test("FakeSQSClient", async (t) => {
 			await c.destroy();
 			await t.rejects(p, { message: "FakeSQSClient destroyed" });
 		});
+
+		await t.test("rejects immediately when called after destroy", async (t) => {
+			const client = new FakeSQSClient();
+			await client.sendMessage(arn, { MessageBody: "a" });
+			await client.destroy();
+
+			const startedAt = Date.now();
+
+			await t.rejects(client.waitUntilDrained(arn, { timeout: 5000 }), {
+				message: "FakeSQSClient destroyed",
+			});
+			t.ok(Date.now() - startedAt < 1000);
+		});
+	});
+
+	await t.test("send input is copied, not shared", async (t) => {
+		await t.test(
+			"mutating the sent object does not change the fake",
+			async (t) => {
+				const client = new FakeSQSClient();
+				const bin = new Uint8Array([1, 2, 3]);
+				const message = {
+					MessageBody: "body",
+					MessageAttributes: {
+						foo: { DataType: "String", StringValue: "a" },
+						bar: { DataType: "Binary", BinaryValue: bin },
+					},
+				};
+
+				await client.sendMessage(arn, message);
+
+				message.MessageBody = "changed";
+				message.MessageAttributes.foo.StringValue = "changed";
+				bin[0] = 9;
+
+				t.equal(client.sent(arn)[0].MessageBody, "body");
+				t.equal(client.sent(arn)[0].MessageAttributes?.foo.StringValue, "a");
+
+				const received = await rx(client, arn, {
+					MessageAttributeNames: ["All"],
+				});
+				const receivedMessage = received.Messages?.[0];
+
+				t.equal(receivedMessage?.Body, "body");
+				t.equal(receivedMessage?.MessageAttributes?.foo.StringValue, "a");
+				t.ok(
+					receivedMessage?.MessageAttributes?.bar.BinaryValue instanceof
+						Uint8Array,
+				);
+				t.same(
+					receivedMessage?.MessageAttributes?.bar.BinaryValue,
+					new Uint8Array([1, 2, 3]),
+				);
+
+				await client.destroy();
+			},
+		);
+
+		await t.test(
+			"mutating a received message does not affect redelivery",
+			async (t) => {
+				const client = new FakeSQSClient();
+				await client.sendMessage(arn, {
+					MessageBody: "body",
+					MessageAttributes: {
+						foo: { DataType: "String", StringValue: "a" },
+					},
+				});
+
+				const request = {
+					MessageAttributeNames: ["All"],
+					VisibilityTimeout: 0,
+				};
+				const first = await rx(client, arn, request);
+				const firstAttribute = first.Messages?.[0].MessageAttributes?.foo;
+
+				if (firstAttribute) {
+					firstAttribute.StringValue = "changed";
+				}
+
+				const second = await rx(client, arn, request);
+
+				t.equal(second.Messages?.[0].MessageAttributes?.foo.StringValue, "a");
+				t.equal(
+					client.messages(arn)[0].MessageAttributes?.foo.StringValue,
+					"a",
+				);
+
+				const stored = client.messages(arn)[0].MessageAttributes?.foo;
+
+				if (stored) {
+					stored.StringValue = "changed";
+				}
+
+				t.equal(
+					client.messages(arn)[0].MessageAttributes?.foo.StringValue,
+					"a",
+				);
+
+				await client.destroy();
+			},
+		);
 	});
 
 	await t.test("failNext", async (t) => {

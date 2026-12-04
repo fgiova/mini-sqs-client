@@ -188,7 +188,7 @@ The constructor accepts `{ visibilityTimeout?: number }` (default 30 seconds).
 
 FIFO queues (ARN ending in `.fifo`):
 - `MessageGroupId` is required, otherwise `MissingParameter` (a `Failed` entry in batches).
-- Deduplication within a 5-minute window, by explicit `MessageDeduplicationId` or implicitly by the sha256 of the body. A duplicate returns the original `MessageId` and `SequenceNumber`.
+- Deduplication within a 5-minute window, by explicit `MessageDeduplicationId` or implicitly by the sha256 of the body. A duplicate returns the original `MessageId` and `SequenceNumber`. The duplicate is still recorded in `sent()` (and counted by `assertSentTimes`), because it was sent; `messages()` shows only the stored copy.
 - Every message gets a `SequenceNumber`.
 - Order is kept per group, and a group with an in-flight message is blocked until it is deleted or becomes visible again.
 

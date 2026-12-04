@@ -105,7 +105,8 @@ export class FakeSQSClient implements SQSClientLike {
 		this.notify(queue);
 	}
 
-	private enqueue(arn: string, msg: SendMessage): SendMessageResult {
+	private enqueue(arn: string, input: SendMessage): SendMessageResult {
+		const msg = structuredClone(input);
 		const queue = this.queue(arn);
 		const fifo = isFifo(arn);
 
@@ -296,7 +297,7 @@ export class FakeSQSClient implements SQSClientLike {
 				);
 
 				if (wanted) {
-					MessageAttributes[name] = value;
+					MessageAttributes[name] = structuredClone(value);
 				}
 			}
 
@@ -510,7 +511,7 @@ export class FakeSQSClient implements SQSClientLike {
 
 	/** Messages still in the queue (not deleted), visible and in-flight. */
 	messages(arn: string): StoredMessage[] {
-		return this.queue(arn).msgs.map((message) => ({ ...message }));
+		return this.queue(arn).msgs.map((message) => structuredClone(message));
 	}
 
 	assertSent(arn: string, predicate?: (message: SendMessage) => boolean) {
@@ -562,6 +563,10 @@ export class FakeSQSClient implements SQSClientLike {
 		arn: string,
 		{ timeout = 5000 }: { timeout?: number } = {},
 	): Promise<void> {
+		if (this.destroyed) {
+			return Promise.reject(new Error(DESTROYED));
+		}
+
 		const queue = this.queue(arn);
 
 		return new Promise((resolve, reject) => {
@@ -601,7 +606,7 @@ export class FakeSQSClient implements SQSClientLike {
 	}
 
 	/** The next call to `method` rejects with `error` without touching state. */
-	failNext(method: keyof SQSClientLike, error: Error) {
+	failNext(method: Exclude<keyof SQSClientLike, "destroy">, error: Error) {
 		const errors = this.failures.get(method) ?? [];
 
 		errors.push(error);
