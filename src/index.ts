@@ -22,7 +22,76 @@ import type {
 	SQSTarget,
 } from "./schemas";
 
-export class MiniSQSClient {
+const encodeBinaryAttributes = <
+	T extends Pick<SendMessage, "MessageAttributes">,
+>(
+	message: T,
+): T => {
+	if (!message.MessageAttributes) return message;
+	const MessageAttributes = { ...message.MessageAttributes };
+	for (const [name, attribute] of Object.entries(MessageAttributes)) {
+		if (attribute.BinaryValue instanceof Uint8Array) {
+			MessageAttributes[name] = {
+				...attribute,
+				BinaryValue: Buffer.from(attribute.BinaryValue).toString(
+					"base64",
+				) as unknown as Uint8Array,
+			};
+		}
+	}
+	return { ...message, MessageAttributes };
+};
+
+const decodeBinaryAttributes = (result: ReceiveMessageResult) => {
+	for (const message of result.Messages ?? []) {
+		for (const attribute of Object.values(message.MessageAttributes ?? {})) {
+			if (typeof attribute.BinaryValue === "string") {
+				attribute.BinaryValue = new Uint8Array(
+					Buffer.from(attribute.BinaryValue, "base64"),
+				);
+			}
+		}
+	}
+	return result;
+};
+
+export interface SQSClientLike {
+	sendMessage(
+		queueARN: string,
+		message: SendMessage,
+	): Promise<SendMessageResult>;
+	sendMessageBatch(
+		queueARN: string,
+		messages: SendMessageBatchItem[],
+	): Promise<SendMessageBatchResult>;
+	deleteMessage(queueARN: string, receiptHandle: string): Promise<boolean>;
+	deleteMessageBatch(
+		queueARN: string,
+		receiptHandles: string[],
+	): Promise<boolean>;
+	receiveMessage(
+		queueARN: string,
+		receiveMessage: ReceiveMessage,
+		options?: { signal?: AbortSignal },
+	): Promise<ReceiveMessageResult>;
+	changeMessageVisibility(
+		queueARN: string,
+		receiptHandle: string,
+		visibilityTimeout: number,
+	): Promise<boolean>;
+	changeMessageVisibilityBatch(
+		queueARN: string,
+		receiptHandles: { receiptHandle: string; visibilityTimeout: number }[],
+	): Promise<boolean>;
+	changeMessageVisibilityBatch(
+		queueARN: string,
+		receiptHandles: string[],
+		visibilityTimeout: number,
+	): Promise<boolean>;
+	destroy(signer?: boolean): Promise<unknown>;
+}
+
+export class MiniSQSClient implements SQSClientLike {
 	private readonly pool: Pool | Dispatcher;
 	private readonly undiciOptions: Pool.Options;
 	private readonly signer: Signer;
@@ -188,7 +257,7 @@ export class MiniSQSClient {
 	async sendMessage(queueARN: string, message: SendMessage) {
 		const queueSettings = this.getQueueARN(queueARN);
 		return this.SQSRequest<SendMessage, SendMessageResult>(
-			message,
+			encodeBinaryAttributes(message),
 			"SendMessage",
 			queueSettings,
 		);
@@ -207,7 +276,7 @@ export class MiniSQSClient {
 				SendMessageBatchResult
 			>(
 				{
-					Entries: messagesChunk,
+					Entries: messagesChunk.map(encodeBinaryAttributes),
 				},
 				"SendMessageBatch",
 				queueSettings,
@@ -291,7 +360,12 @@ export class MiniSQSClient {
 		return client;
 	}
 
-	async receiveMessage(queueARN: string, receiveMessage: ReceiveMessage) {
+	async receiveMessage(
+		queueARN: string,
+		receiveMessage: ReceiveMessage,
+		options?: { signal?: AbortSignal },
+	): Promise<ReceiveMessageResult> {
+		const signal = options?.signal;
 		const { region, accountId, queueName, host } = this.getQueueARN(queueARN);
 		receiveMessage.WaitTimeSeconds =
 			Number(receiveMessage.WaitTimeSeconds) > 20 ||
@@ -302,6 +376,8 @@ export class MiniSQSClient {
 		const receiveBody = JSON.stringify({
 			...receiveMessage,
 		});
+
+		if (signal?.aborted) return {};
 
 		const requestData: HttpRequest = await this.signer.request(
 			{
@@ -321,22 +397,30 @@ export class MiniSQSClient {
 
 		const client = this.receiveMessageClient(timeout);
 
-		const response = await client.request({
-			path: `/${accountId}/${queueName}/`,
-			method: requestData.method,
-			headers: {
-				"Content-Type": "application/x-amz-json-1.0",
-				"Content-length": Buffer.byteLength(receiveBody).toString(),
-				...requestData.headers,
-			},
-			body: receiveBody,
-			bodyTimeout: timeout,
-		});
+		try {
+			const response = await client.request({
+				path: `/${accountId}/${queueName}/`,
+				method: requestData.method,
+				headers: {
+					"Content-Type": "application/x-amz-json-1.0",
+					"Content-length": Buffer.byteLength(receiveBody).toString(),
+					...requestData.headers,
+				},
+				body: receiveBody,
+				bodyTimeout: timeout,
+				signal,
+			});
 
-		if (response.statusCode !== 200) {
-			throw Error(await this.readText(response.body));
+			if (response.statusCode !== 200) {
+				throw Error(await this.readText(response.body));
+			}
+			return decodeBinaryAttributes(
+				await this.readJson<ReceiveMessageResult>(response.body),
+			);
+		} catch (err) {
+			if (signal?.aborted) return {};
+			throw err;
 		}
-		return await this.readJson<ReceiveMessageResult>(response.body);
 	}
 
 	async changeMessageVisibility(

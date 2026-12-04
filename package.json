@@ -13,6 +13,23 @@
 				"types": "./dist/cjs/index.d.ts",
 				"default": "./dist/cjs/index.js"
 			}
+		},
+		"./testing": {
+			"import": {
+				"types": "./dist/esm/testing.d.mts",
+				"default": "./dist/esm/testing.mjs"
+			},
+			"require": {
+				"types": "./dist/cjs/testing.d.ts",
+				"default": "./dist/cjs/testing.js"
+			}
+		}
+	},
+	"typesVersions": {
+		"*": {
+			"testing": [
+				"./dist/cjs/testing.d.ts"
+			]
 		}
 	},
 	"files": [
@@ -24,11 +41,13 @@
 		"build": "esmBuilder",
 		"lint": "biome ci ./src ./test",
 		"fix": "biome check --write ./src ./test",
-		"test": "tap",
-		"test:esm": "npm run build && tap test-esm/",
+		"test": "tap --timeout=90",
+		"test:esm": "npm run build && TEST_LOCAL=true tap test-esm/",
 		"test:debug": "tap --only --timeout=0",
+		"test:local": "TEST_LOCAL=true tap --timeout=90",
+		"test:local:debug": "TEST_LOCAL=true tap --only --timeout=0",
 		"simpletest": "ts-node simpletest.ts",
-		"test:coverage": "tap --coverage-report=lcovonly --coverage-report=text"
+		"test:coverage": "tap --timeout=90 --coverage-report=lcovonly --coverage-report=text"
 	},
 	"repository": {
 		"type": "git",
@@ -48,13 +67,20 @@
 		"node": "^22.14.0 || >= 24.10.0"
 	},
 	"tap": {
-		"show-full-coverage": true
+		"show-full-coverage": true,
+		"before": "./test/scripts/executors/before.js",
+		"after": "./test/scripts/executors/teardown.js",
+		"exclude": [
+			"test/helpers/**/*",
+			"test/scripts/**/*"
+		]
 	},
 	"dependencies": {
 		"@fgiova/aws-signature": "^5.0.0",
 		"undici": "^7.30.1"
 	},
 	"devDependencies": {
+		"@aws-sdk/client-sqs": "^3.1184.0",
 		"@biomejs/biome": "2.2.2",
 		"@fgiova/cjs-esm-ts-builder": "^1.2.0",
 		"@semantic-release/changelog": "^6.0.3",
@@ -63,8 +89,10 @@
 		"@tsconfig/node22": "^22.0.5",
 		"@types/node": "^22.19.11",
 		"conventional-changelog-conventionalcommits": "^9.1.0",
+		"dotenv": "^16.6.1",
 		"semantic-release": "^25.0.3",
 		"tap": "^21.1.0",
+		"testcontainers": "^10.28.0",
 		"ts-node": "^10.9.2",
 		"typescript": "^5.8.2"
 	}

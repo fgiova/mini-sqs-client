@@ -438,6 +438,136 @@ test("MiniSQSClient", { only: true }, async (t) => {
 			Messages: messagesData,
 		});
 	});
+	await t.test("Binary attributes round-trip", async (t) => {
+		const { mockPool, client } = t.context;
+		const bytes = new Uint8Array([0, 1, 2, 250, 255]);
+		const b64 = Buffer.from(bytes).toString("base64");
+		const message: SendMessage = {
+			MessageBody: "bin",
+			MessageAttributes: {
+				bin: { DataType: "Binary", BinaryValue: bytes },
+				str: { DataType: "String", StringValue: "x" },
+			},
+		};
+		const sentBody = {
+			MessageBody: "bin",
+			MessageAttributes: {
+				bin: { DataType: "Binary", BinaryValue: b64 },
+				str: { DataType: "String", StringValue: "x" },
+			},
+		};
+		mockPool
+			.intercept({
+				path: "/000000000000/test/",
+				method: "POST",
+				body: JSON.stringify(sentBody),
+				headers: (headers: Record<string, string>) =>
+					headers["x-amz-target"] === "AmazonSQS.SendMessage",
+			})
+			.reply(200, { MessageId: "id" });
+		await client.sendMessage(queueARN, message);
+		t.equal(message.MessageAttributes?.bin.BinaryValue, bytes);
+
+		const messages: SendMessageBatchItem[] = [
+			{ Id: "1", ...message },
+			{ Id: "2", MessageBody: "plain" },
+		];
+		mockPool
+			.intercept({
+				path: "/000000000000/test/",
+				method: "POST",
+				body: JSON.stringify({
+					Entries: [
+						{ Id: "1", ...sentBody },
+						{ Id: "2", MessageBody: "plain" },
+					],
+				}),
+				headers: (headers: Record<string, string>) =>
+					headers["x-amz-target"] === "AmazonSQS.SendMessageBatch",
+			})
+			.reply(200, { Successful: [] });
+		await client.sendMessageBatch(queueARN, messages);
+		t.equal(messages[0].MessageAttributes?.bin.BinaryValue, bytes);
+
+		mockPool
+			.intercept({
+				path: "/000000000000/test/",
+				method: "POST",
+				headers: (headers: Record<string, string>) =>
+					headers["x-amz-target"] === "AmazonSQS.ReceiveMessage",
+			})
+			.reply(200, {
+				Messages: [
+					{
+						MessageId: "m",
+						MessageAttributes: {
+							bin: { DataType: "Binary", BinaryValue: b64 },
+							str: { DataType: "String", StringValue: "x" },
+						},
+					},
+				],
+			});
+		const received = await client.receiveMessage(queueARN, {});
+		const attrs = received.Messages?.[0].MessageAttributes;
+		t.ok(attrs?.bin.BinaryValue instanceof Uint8Array);
+		t.same(Array.from(attrs?.bin.BinaryValue as Uint8Array), Array.from(bytes));
+		t.equal(attrs?.str.StringValue, "x");
+
+		mockPool
+			.intercept({
+				path: "/000000000000/test/",
+				method: "POST",
+				headers: (headers: Record<string, string>) =>
+					headers["x-amz-target"] === "AmazonSQS.ReceiveMessage",
+			})
+			.reply(200, {});
+		t.same(await client.receiveMessage(queueARN, {}), {});
+	});
+
+	await t.test("receiveMessage aborted during request", async (t) => {
+		const { mockPool, client } = t.context;
+		mockPool
+			.intercept({ path: "/000000000000/test/", method: "POST" })
+			.reply(200, { Messages: [] })
+			.delay(5000);
+		const controller = new AbortController();
+		setTimeout(() => controller.abort(), 50);
+		const start = Date.now();
+		const result = await client.receiveMessage(
+			queueARN,
+			{ WaitTimeSeconds: 1 },
+			{ signal: controller.signal },
+		);
+		t.same(result, {});
+		t.ok(Date.now() - start < 3000);
+	});
+
+	await t.test("receiveMessage with already aborted signal", async (t) => {
+		const { client } = t.context;
+		const result = await client.receiveMessage(
+			queueARN,
+			{ WaitTimeSeconds: 1 },
+			{ signal: AbortSignal.abort() },
+		);
+		t.same(result, {});
+	});
+
+	await t.test("receiveMessage non-abort error propagates", async (t) => {
+		const { mockPool, client } = t.context;
+		mockPool
+			.intercept({ path: "/000000000000/test/", method: "POST" })
+			.replyWithError(new Error("boom"));
+		const controller = new AbortController();
+		await t.rejects(
+			client.receiveMessage(
+				queueARN,
+				{ WaitTimeSeconds: 1 },
+				{ signal: controller.signal },
+			),
+			{ message: "boom" },
+		);
+	});
+
 	await t.test("receiveMessage cap waitTime", async (t) => {
 		const { mockPool, client } = t.context;
 		const messagesData = [
