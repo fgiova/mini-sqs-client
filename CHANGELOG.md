@@ -1,3 +1,10 @@
+## [5.3.2](https://github.com/fgiova/mini-sqs-client/compare/5.3.1...5.3.2) (2026-12-04)
+
+
+### Bug Fixes
+
+* **deps:** update aws-signature to ^5.0.2 and migrate to TypeScript 7 ([d555d94](https://github.com/fgiova/mini-sqs-client/commit/d555d94cf88eb6c98aed944cfbd94d26650bc941))
+
 ## [5.3.1](https://github.com/fgiova/mini-sqs-client/compare/5.3.0...5.3.1) (2026-12-04)
 
 

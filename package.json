@@ -1,6 +1,6 @@
 {
 	"name": "@fgiova/mini-sqs-client",
-	"version": "5.3.1",
+	"version": "5.3.2",
 	"main": "./dist/cjs/index.js",
 	"types": "./dist/cjs/index.d.ts",
 	"exports": {
