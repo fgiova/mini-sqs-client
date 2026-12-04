@@ -1,3 +1,16 @@
+# [5.3.0](https://github.com/fgiova/mini-sqs-client/compare/5.2.0...5.3.0) (2026-12-04)
+
+
+### Bug Fixes
+
+* encode MessageAttributes BinaryValue as base64 ([8b03228](https://github.com/fgiova/mini-sqs-client/commit/8b0322846e4e561207dccc27ca54c1855b39cd4a))
+* isolate FakeSQSClient state and reject waitUntilDrained after destroy ([aa2930c](https://github.com/fgiova/mini-sqs-client/commit/aa2930ca8480a48ab4dffec6ae1d70525c416388))
+
+
+### Features
+
+* add FakeSQSClient under /testing, SQSClientLike and receiveMessage abort ([706586b](https://github.com/fgiova/mini-sqs-client/commit/706586bdf2305c433533a20957a8eb0f855ccab9))
+
 # [5.2.0](https://github.com/fgiova/mini-sqs-client/compare/5.1.0...5.2.0) (2026-10-23)
 
 
