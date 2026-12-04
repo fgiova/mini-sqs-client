@@ -141,6 +141,103 @@ function contract(t: Test, make: MakeHarness) {
 		t.equal(again.Messages?.[0].Attributes?.ApproximateReceiveCount, "2");
 	});
 
+	// two receives of the same message: the first handle is stale afterwards
+	const receiveTwice = async (
+		client: SQSClientLike,
+		arn: string,
+		secondVisibility: number,
+	) => {
+		await client.sendMessage(arn, { MessageBody: "s" });
+
+		const first = await client.receiveMessage(arn, {
+			WaitTimeSeconds: 1,
+			VisibilityTimeout: 1,
+		});
+
+		await sleep(1500);
+
+		const second = await client.receiveMessage(arn, {
+			WaitTimeSeconds: 3,
+			VisibilityTimeout: secondVisibility,
+		});
+
+		return {
+			stale: first.Messages?.[0].ReceiptHandle as string,
+			current: second.Messages?.[0].ReceiptHandle as string,
+		};
+	};
+
+	// the message would be visible again by now, unless it was deleted
+	const assertGone = async (t: Test, client: SQSClientLike, arn: string) => {
+		await sleep(1500);
+
+		const after = await client.receiveMessage(arn, { WaitTimeSeconds: 1 });
+
+		t.notOk(after.Messages?.length);
+	};
+
+	withQueue(
+		"deleteMessage with a stale handle deletes",
+		"standard",
+		async (t, { client, arn }) => {
+			const { stale, current } = await receiveTwice(client, arn, 1);
+
+			t.not(stale, current);
+			t.equal(await client.deleteMessage(arn, stale), true);
+
+			await assertGone(t, client, arn);
+		},
+	);
+
+	withQueue(
+		"deleteMessageBatch with a stale handle deletes",
+		"standard",
+		async (t, { client, arn }) => {
+			const { stale } = await receiveTwice(client, arn, 1);
+
+			t.equal(await client.deleteMessageBatch(arn, [stale]), true);
+
+			await assertGone(t, client, arn);
+		},
+	);
+
+	withQueue(
+		"changeMessageVisibility with a stale handle applies",
+		"standard",
+		async (t, { client, arn }) => {
+			const { stale } = await receiveTwice(client, arn, 30);
+
+			t.equal(await client.changeMessageVisibility(arn, stale, 0), true);
+
+			const again = await client.receiveMessage(arn, { WaitTimeSeconds: 3 });
+
+			t.equal(again.Messages?.[0].Body, "s");
+		},
+	);
+
+	withQueue(
+		"handle of a deleted message",
+		"standard",
+		async (t, { client, arn }) => {
+			const { current } = await receiveTwice(client, arn, 30);
+
+			await client.deleteMessage(arn, current);
+
+			t.equal(await client.deleteMessage(arn, current), true);
+			await t.rejects(client.changeMessageVisibility(arn, current, 0));
+		},
+	);
+
+	withQueue(
+		"unknown receipt handle rejects",
+		"standard",
+		async (t, { client, arn }) => {
+			await t.rejects(client.deleteMessage(arn, "garbage"));
+			await t.rejects(client.changeMessageVisibility(arn, "garbage", 0));
+			t.equal(await client.deleteMessageBatch(arn, ["garbage"]), true);
+		},
+	);
+
 	withQueue(
 		"changeMessageVisibilityBatch to 0",
 		"standard",
