@@ -22,6 +22,39 @@ import type {
 	SQSTarget,
 } from "./schemas";
 
+const encodeBinaryAttributes = <
+	T extends Pick<SendMessage, "MessageAttributes">,
+>(
+	message: T,
+): T => {
+	if (!message.MessageAttributes) return message;
+	const MessageAttributes = { ...message.MessageAttributes };
+	for (const [name, attribute] of Object.entries(MessageAttributes)) {
+		if (attribute.BinaryValue instanceof Uint8Array) {
+			MessageAttributes[name] = {
+				...attribute,
+				BinaryValue: Buffer.from(attribute.BinaryValue).toString(
+					"base64",
+				) as unknown as Uint8Array,
+			};
+		}
+	}
+	return { ...message, MessageAttributes };
+};
+
+const decodeBinaryAttributes = (result: ReceiveMessageResult) => {
+	for (const message of result.Messages ?? []) {
+		for (const attribute of Object.values(message.MessageAttributes ?? {})) {
+			if (typeof attribute.BinaryValue === "string") {
+				attribute.BinaryValue = new Uint8Array(
+					Buffer.from(attribute.BinaryValue, "base64"),
+				);
+			}
+		}
+	}
+	return result;
+};
+
 export interface SQSClientLike {
 	sendMessage(
 		queueARN: string,
@@ -224,7 +257,7 @@ export class MiniSQSClient implements SQSClientLike {
 	async sendMessage(queueARN: string, message: SendMessage) {
 		const queueSettings = this.getQueueARN(queueARN);
 		return this.SQSRequest<SendMessage, SendMessageResult>(
-			message,
+			encodeBinaryAttributes(message),
 			"SendMessage",
 			queueSettings,
 		);
@@ -243,7 +276,7 @@ export class MiniSQSClient implements SQSClientLike {
 				SendMessageBatchResult
 			>(
 				{
-					Entries: messagesChunk,
+					Entries: messagesChunk.map(encodeBinaryAttributes),
 				},
 				"SendMessageBatch",
 				queueSettings,
@@ -381,7 +414,9 @@ export class MiniSQSClient implements SQSClientLike {
 			if (response.statusCode !== 200) {
 				throw Error(await this.readText(response.body));
 			}
-			return await this.readJson<ReceiveMessageResult>(response.body);
+			return decodeBinaryAttributes(
+				await this.readJson<ReceiveMessageResult>(response.body),
+			);
 		} catch (err) {
 			if (signal?.aborted) return {};
 			throw err;

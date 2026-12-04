@@ -103,6 +103,9 @@ controller.abort();
 const result = await poll; // {}
 ```
 
+### Binary attributes
+A `BinaryValue` in `MessageAttributes` is base64-encoded automatically on send (`sendMessage`, `sendMessageBatch`) and decoded to a `Uint8Array` on receive.
+
 ### SQSClientLike
 The package exports the `SQSClientLike` interface, implemented by both `MiniSQSClient` and the test fake. Type your own code against it to be able to inject either one.
 
