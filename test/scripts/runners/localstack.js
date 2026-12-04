@@ -1,0 +1,32 @@
+const { GenericContainer, Wait } = require("testcontainers");
+
+const startLocalStack = async () => {
+	const localStack = await new GenericContainer("localstack/localstack:4")
+		.withLabels({
+			"org.testcontainers.reaper-session-id": process.env.REAPER_SESSION_ID,
+		})
+		.withExposedPorts(4566)
+		.withEnvironment({
+			SERVICES: "sqs",
+			DEBUG: "1",
+			NODE_TLS_REJECT_UNAUTHORIZED: "0",
+			HOSTNAME: "localhost",
+			AWS_DEFAULT_REGION: "eu-central-1",
+		})
+		.withWaitStrategy(Wait.forListeningPorts())
+		.start();
+	const port = localStack.getMappedPort(4566);
+	const host = localStack.getHost();
+	process.env.AWS_REGION = "eu-central-1";
+	process.env.AWS_ACCESS_KEY_ID = "AWS_ACCESS_KEY_ID";
+	process.env.AWS_SECRET_ACCESS_KEY = "AWS_SECRET_ACCESS_KEY";
+	return {
+		container: localStack,
+		port,
+		host,
+	};
+};
+
+module.exports = {
+	startLocalStack,
+};

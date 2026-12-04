@@ -198,14 +198,13 @@ Errors are just the SQS error code as message, e.g. `ReceiptHandleIsInvalid`.
 `destroy()` resolves pending receives with `{}` and rejects pending `waitUntilDrained`; any later call rejects.
 
 ### Contract test
-The same behavior is checked against LocalStack:
+`test/contract.ts` runs the same suite against `FakeSQSClient` and against `MiniSQSClient` on LocalStack, as part of `npm test`.
+The tap `before` hook starts LocalStack with [testcontainers](https://node.testcontainers.org/), so Docker must be running.
+To use a LocalStack you already run, skip the container with `TEST_LOCAL=true`:
 
 ```bash
-docker run --rm -p 4566:4566 localstack/localstack
-npm run test:contract
+LOCALSTACK_ENDPOINT=http://localhost:4566 npm run test:local
 ```
-
-The script is `LOCALSTACK_ENDPOINT=${LOCALSTACK_ENDPOINT:-http://localhost:4566} tap test/contract.ts`.
 
 ## License
 Licensed under [MIT](./LICENSE).

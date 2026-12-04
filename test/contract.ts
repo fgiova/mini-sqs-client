@@ -1,12 +1,14 @@
 import { createHash, randomUUID } from "node:crypto";
-import { Signer } from "@fgiova/aws-signature";
+import "./helpers/localtest";
+import {
+	CreateQueueCommand,
+	DeleteQueueCommand,
+	GetQueueAttributesCommand,
+	SQSClient,
+} from "@aws-sdk/client-sqs";
 import { type Test, test } from "tap";
-import { Agent, setGlobalDispatcher } from "undici";
 import { MiniSQSClient, type SQSClientLike } from "../src";
 import { FakeSQSClient } from "../src/testing";
-
-process.env.AWS_ACCESS_KEY_ID ??= "foo";
-process.env.AWS_SECRET_ACCESS_KEY ??= "bar";
 
 const REGION = "eu-central-1";
 const ACCOUNT = "000000000000";
@@ -31,60 +33,34 @@ const fakeHarness: MakeHarness = async (kind) => {
 	};
 };
 
-const localstackHarness =
-	(endpoint: string): MakeHarness =>
-	async (kind) => {
-		const signer = new Signer();
-		const call = async (target: string, payload: object) => {
-			const body = JSON.stringify(payload);
-			const signed = await signer.request(
-				{
-					method: "POST",
-					path: "/",
-					headers: {
-						"X-Amz-Target": `AmazonSQS.${target}`,
-						Host: new URL(endpoint).host,
-					},
-					body,
-				},
-				"sqs",
-				REGION,
-			);
-			const res = await fetch(endpoint, {
-				method: "POST",
-				headers: {
-					...(signed.headers as Record<string, string>),
-					"Content-Type": "application/x-amz-json-1.0",
-				},
-				body,
-			});
-			const text = await res.text();
-			if (!res.ok) throw new Error(`${target} failed: ${text}`);
-			return text ? JSON.parse(text) : {};
-		};
-		const name = `q-${randomUUID()}${kind === "fifo" ? ".fifo" : ""}`;
-		const { QueueUrl } = await call("CreateQueue", {
-			QueueName: name,
+const localstackHarness: MakeHarness = async (kind) => {
+	const endpoint = process.env.LOCALSTACK_ENDPOINT;
+	const sqs = new SQSClient({ endpoint, region: REGION });
+	const { QueueUrl } = await sqs.send(
+		new CreateQueueCommand({
+			QueueName: `q-${randomUUID()}${kind === "fifo" ? ".fifo" : ""}`,
 			...(kind === "fifo" && {
-				Attributes: {
-					FifoQueue: "true",
-					ContentBasedDeduplication: "true",
-				},
+				Attributes: { FifoQueue: "true", ContentBasedDeduplication: "true" },
 			}),
-		});
-		const client = new MiniSQSClient(REGION, endpoint, undefined, signer);
-		return {
-			client,
-			arn: `arn:aws:sqs:${REGION}:${ACCOUNT}:${name}`,
-			cleanup: async () => {
-				try {
-					await call("DeleteQueue", { QueueUrl });
-				} finally {
-					await client.destroy();
-				}
-			},
-		};
+		}),
+	);
+	const { Attributes } = await sqs.send(
+		new GetQueueAttributesCommand({ QueueUrl, AttributeNames: ["QueueArn"] }),
+	);
+	const client = new MiniSQSClient(REGION, endpoint);
+	return {
+		client,
+		arn: Attributes?.QueueArn as string,
+		cleanup: async () => {
+			try {
+				await sqs.send(new DeleteQueueCommand({ QueueUrl }));
+			} finally {
+				await client.destroy();
+				sqs.destroy();
+			}
+		},
 	};
+};
 
 /** Receive until `n` messages are collected (or ~10s pass), without deleting. */
 async function receiveN(client: SQSClientLike, arn: string, n: number) {
@@ -383,22 +359,14 @@ function contract(t: Test, make: MakeHarness) {
 	);
 }
 
-const endpoint = process.env.LOCALSTACK_ENDPOINT;
-
-test("contract: FakeSQSClient", { timeout: 120_000 }, (t) => {
-	contract(t, fakeHarness);
+test("SQSClientLike contract", (t) => {
+	t.test("FakeSQSClient", (t) => {
+		contract(t, fakeHarness);
+		t.end();
+	});
+	t.test("MiniSQSClient (LocalStack)", (t) => {
+		contract(t, localstackHarness);
+		t.end();
+	});
 	t.end();
 });
-
-test(
-	"contract: MiniSQSClient on LocalStack",
-	{
-		timeout: 300_000,
-		skip: endpoint ? false : "LOCALSTACK_ENDPOINT not set",
-	},
-	(t) => {
-		setGlobalDispatcher(new Agent());
-		contract(t, localstackHarness(endpoint as string));
-		t.end();
-	},
-);
