@@ -1,7 +1,12 @@
 import { AssertionError } from "node:assert";
 import { test } from "tap";
-import type { SendMessageBatchItem, SQSClientLike } from "../src";
-import { FakeSQSClient } from "../src/testing";
+import type {
+	MessageAttributeValue,
+	SendMessage,
+	SendMessageBatchItem,
+	SQSClientLike,
+} from "../src/index.ts";
+import { FakeSQSClient } from "../src/testing.ts";
 
 const arn = "arn:aws:sqs:eu-central-1:000000000000:test";
 const fifo = "arn:aws:sqs:eu-central-1:000000000000:test.fifo";
@@ -49,7 +54,7 @@ test("FakeSQSClient", async (t) => {
 		t.ok(m.ReceiptHandle);
 		t.notOk(m.Attributes);
 		t.notOk(m.MessageAttributes);
-		t.equal(await c.deleteMessage(arn, m.ReceiptHandle), true);
+		t.equal(await c.deleteMessage(arn, m.ReceiptHandle ?? ""), true);
 		t.equal(c.messages(arn).length, 0);
 		await c.destroy();
 	});
@@ -143,7 +148,7 @@ test("FakeSQSClient", async (t) => {
 			await c.sendMessage(arn, { MessageBody: "a" });
 			await c.sendMessage(arn, { MessageBody: "b" });
 			const { Messages } = await rx(c, arn, { MaxNumberOfMessages: 2 });
-			const handles = (Messages ?? []).map((m) => m.ReceiptHandle);
+			const handles = (Messages ?? []).map((m) => m.ReceiptHandle ?? "");
 			t.equal(
 				await c.changeMessageVisibilityBatch(arn, [...handles, "unknown"], 0),
 				true,
@@ -163,8 +168,8 @@ test("FakeSQSClient", async (t) => {
 			const [a, b] = Messages ?? [];
 			t.equal(
 				await c.changeMessageVisibilityBatch(arn, [
-					{ receiptHandle: a.ReceiptHandle, visibilityTimeout: 0 },
-					{ receiptHandle: b.ReceiptHandle, visibilityTimeout: 60 },
+					{ receiptHandle: a.ReceiptHandle ?? "", visibilityTimeout: 0 },
+					{ receiptHandle: b.ReceiptHandle ?? "", visibilityTimeout: 60 },
 					{ receiptHandle: "unknown", visibilityTimeout: 0 },
 				]),
 				true,
@@ -329,7 +334,7 @@ test("FakeSQSClient", async (t) => {
 			"foo.a": { DataType: "String", StringValue: "A" },
 			"foo.b": { DataType: "String", StringValue: "B" },
 			bar: { DataType: "Binary", BinaryValue: bin },
-		};
+		} satisfies Record<string, MessageAttributeValue>;
 		const setup = async () => {
 			const c = new FakeSQSClient();
 			await c.sendMessage(arn, { MessageBody: body, MessageAttributes: attrs });
@@ -838,7 +843,7 @@ test("FakeSQSClient", async (t) => {
 						foo: { DataType: "String", StringValue: "a" },
 						bar: { DataType: "Binary", BinaryValue: bin },
 					},
-				};
+				} satisfies SendMessage;
 
 				await client.sendMessage(arn, message);
 

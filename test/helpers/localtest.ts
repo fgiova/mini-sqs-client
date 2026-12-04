@@ -1,15 +1,16 @@
-import { readFileSync } from "node:fs";
+import fs from "node:fs";
 import { Socket } from "node:net";
 import path from "node:path";
-import dotenv from "dotenv";
+import dotEnv from "dotenv";
 import tap from "tap";
 
 const defaultExport = () => {
-	dotenv.config({
+	dotEnv.config({
 		path: ".env.dev",
+		quiet: true,
 	});
 	if (!process.env.TEST_LOCAL) {
-		const jsonString = readFileSync(
+		const jsonString = fs.readFileSync(
 			path.resolve(process.cwd(), "test-env.json"),
 			{
 				encoding: "utf8",
@@ -38,12 +39,11 @@ const defaultExport = () => {
 		});
 
 		tap.teardown(() => {
+			socket.write("stop\r\n");
+			socket.destroy();
+			// force kill the process if it doesn't stop on its own
 			setTimeout(() => {
-				socket.destroy();
-				// force kill the process if it doesn't stop on its own
-				setTimeout(() => {
-					process.exit(0);
-				}, 300);
+				process.exit(0);
 			}, 300);
 		});
 	}

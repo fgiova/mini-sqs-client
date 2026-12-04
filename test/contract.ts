@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import "./helpers/localtest";
+import "./helpers/localtest.ts";
 import {
 	CreateQueueCommand,
 	DeleteQueueCommand,
@@ -7,8 +7,8 @@ import {
 	SQSClient,
 } from "@aws-sdk/client-sqs";
 import { type Test, test } from "tap";
-import { MiniSQSClient, type SQSClientLike } from "../src";
-import { FakeSQSClient } from "../src/testing";
+import { MiniSQSClient, type SQSClientLike } from "../src/index.ts";
+import { FakeSQSClient } from "../src/testing.ts";
 
 const REGION = "eu-central-1";
 const ACCOUNT = "000000000000";
@@ -275,7 +275,7 @@ function contract(t: Test, make: MakeHarness) {
 		t.ok(
 			await client.deleteMessageBatch(
 				arn,
-				messages.map((m) => m.ReceiptHandle),
+				messages.map((m) => m.ReceiptHandle ?? ""),
 			),
 		);
 		const res = await client.receiveMessage(arn, { WaitTimeSeconds: 1 });
@@ -409,8 +409,8 @@ function contract(t: Test, make: MakeHarness) {
 				WaitTimeSeconds: 1,
 			});
 			for (const m of Messages ?? []) {
-				bodies.push(m.Body);
-				await client.deleteMessage(arn, m.ReceiptHandle);
+				bodies.push(m.Body ?? "");
+				await client.deleteMessage(arn, m.ReceiptHandle ?? "");
 			}
 		}
 		t.same(
